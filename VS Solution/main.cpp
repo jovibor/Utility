@@ -291,3 +291,8 @@ static_assert([] {
 
 	return pConstPtr->x == 10 && pMut.x == 100;
 	}());
+
+static_assert([] {
+	GDIUT::CRect rc { RECT { .left { 10 } } };
+	return std::is_trivially_copyable_v<GDIUT::CRect>;
+	}());
