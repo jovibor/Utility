@@ -1907,7 +1907,9 @@ export namespace GDIUT { //Windows GDI related stuff.
 			return GetItemInfo(uID, MIIM_CHECKMARKS, fByID).hbmpChecked;
 		}
 		[[nodiscard]] auto GetItemID(int iPos)const -> UINT {
-			assert(IsMenu()); return ::GetMenuItemID(m_hMenu, iPos);
+			//Win32 API's ::GetMenuItemID always returns -1 as wID for POPUP menu items.
+			//So, GetItemInfo is the only reliable way to get this wID correctly.
+			assert(IsMenu()); return GetItemInfo(iPos, MIIM_ID, false).wID;
 		}
 		bool GetItemInfo(UINT uID, LPMENUITEMINFOW pMII, bool fByID = true)const {
 			assert(IsMenu()); return ::GetMenuItemInfoW(m_hMenu, uID, !fByID, pMII) != FALSE;
