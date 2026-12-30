@@ -698,8 +698,9 @@ export namespace GDIUT { //Windows GDI related stuff.
 
 	void CSplitter::AddItem(HWND hWndItem, bool fIsResize) {
 		assert(::IsWindow(hWndItem));
-		if (!::IsWindow(hWndItem) || hWndItem == m_hWndAnchor)
+		if (!::IsWindow(hWndItem) || hWndItem == m_hWndAnchor) {
 			return;
+		}
 
 		if (std::ranges::any_of(m_vecItems, [hWndItem](HWND hWnd) { return hWnd == hWndItem; }, &ItemData::hWnd)) {
 			return;
@@ -761,6 +762,7 @@ export namespace GDIUT { //Windows GDI related stuff.
 		m_hWndHost = nullptr;
 		m_hWndAnchor = nullptr;
 	}
+
 
 	//Private methods.
 
@@ -1034,13 +1036,17 @@ export namespace GDIUT { //Windows GDI related stuff.
 	public:
 		//Ratio settings, for how much to move or to resize child item when parent is resized.
 		struct ItemRatio {
-			[[nodiscard]] bool IsNull()const { return flXRatio == 0.F && flYRatio == 0.F; };
+			[[nodiscard]] constexpr bool IsNull()const noexcept { return flXRatio == 0.F && flYRatio == 0.F; };
 			float flXRatio { }; float flYRatio { };
 		};
 		struct MoveRatio : public ItemRatio { }; //To differentiate move from size in the AddItem.
 		struct SizeRatio : public ItemRatio { };
 
 		CDynLayout() = default;
+		CDynLayout(const CDynLayout&) = delete;
+		CDynLayout(CDynLayout&&) = delete;
+		CDynLayout& operator=(const CDynLayout&) = delete;
+		CDynLayout& operator=(CDynLayout&&) = delete;
 		~CDynLayout();
 		void AddItem(int iItemID, MoveRatio move, SizeRatio size);
 		void AddItem(HWND hWndItem, MoveRatio move, SizeRatio size);
@@ -1053,32 +1059,32 @@ export namespace GDIUT { //Windows GDI related stuff.
 		void UpdateItem(HWND hWndItem, MoveRatio move, SizeRatio size);
 
 		//Static helper methods to use in the AddItem.
-		[[nodiscard]] static MoveRatio MoveNone() { return { }; }
-		[[nodiscard]] static MoveRatio MoveHorz(int iXRatio) {
+		[[nodiscard]] static constexpr MoveRatio MoveNone()noexcept { return { }; }
+		[[nodiscard]] static constexpr MoveRatio MoveHorz(int iXRatio)noexcept {
 			return { { .flXRatio { ToFlRatio(iXRatio) } } };
 		}
-		[[nodiscard]] static MoveRatio MoveVert(int iYRatio) {
+		[[nodiscard]] static constexpr MoveRatio MoveVert(int iYRatio)noexcept {
 			return { { .flYRatio { ToFlRatio(iYRatio) } } };
 		}
-		[[nodiscard]] static MoveRatio MoveHorzAndVert(int iXRatio, int iYRatio) {
+		[[nodiscard]] static constexpr MoveRatio MoveHorzAndVert(int iXRatio, int iYRatio)noexcept {
 			return { { .flXRatio { ToFlRatio(iXRatio) }, .flYRatio { ToFlRatio(iYRatio) } } };
 		}
-		[[nodiscard]] static SizeRatio SizeNone() { return { }; }
-		[[nodiscard]] static SizeRatio SizeHorz(int iXRatio) {
+		[[nodiscard]] static constexpr SizeRatio SizeNone()noexcept { return { }; }
+		[[nodiscard]] static constexpr SizeRatio SizeHorz(int iXRatio)noexcept {
 			return { { .flXRatio { ToFlRatio(iXRatio) } } };
 		}
-		[[nodiscard]] static SizeRatio SizeVert(int iYRatio) {
+		[[nodiscard]] static constexpr SizeRatio SizeVert(int iYRatio)noexcept {
 			return { { .flYRatio { ToFlRatio(iYRatio) } } };
 		}
-		[[nodiscard]] static SizeRatio SizeHorzAndVert(int iXRatio, int iYRatio) {
+		[[nodiscard]] static constexpr SizeRatio SizeHorzAndVert(int iXRatio, int iYRatio)noexcept {
 			return { { .flXRatio { ToFlRatio(iXRatio) }, .flYRatio { ToFlRatio(iYRatio) } } };
 		}
 	private:
-		void WMSize(int iWidth, int iHeight)const;
+		void WMSize(WPARAM wParam, LPARAM lParam)const;
 		static auto CALLBACK SubclassProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam,
 			UINT_PTR uIDSubclass, DWORD_PTR dwRefData)->LRESULT;
 	private:
-		[[nodiscard]] static auto ToFlRatio(int iRatio) -> float {
+		[[nodiscard]] static constexpr auto ToFlRatio(int iRatio)noexcept -> float {
 			return std::clamp(iRatio, 0, 100) / 100.F;
 		}
 		struct ItemData {
@@ -1102,9 +1108,15 @@ export namespace GDIUT { //Windows GDI related stuff.
 	}
 
 	void CDynLayout::AddItem(HWND hWndItem, MoveRatio move, SizeRatio size) {
-		assert(hWndItem != nullptr);
-		if (hWndItem == nullptr)
+		assert(::IsWindow(hWndItem));
+		if (::IsWindow(hWndItem) == FALSE) {
 			return;
+		}
+
+		//Do not add duplicates.
+		if (std::ranges::any_of(m_vecItems, [hWndItem](HWND hWnd) { return hWnd == hWndItem; }, &ItemData::hWnd)) {
+			return;
+		}
 
 		m_vecItems.emplace_back(ItemData { .hWnd { hWndItem }, .move { move }, .size { size } });
 	}
@@ -1115,30 +1127,31 @@ export namespace GDIUT { //Windows GDI related stuff.
 			::GetClientRect(m_hWndHost, &m_rcHostOrig);
 			for (auto& [hWnd, rc, move, size] : m_vecItems) {
 				::GetWindowRect(hWnd, &rc);
-				::ScreenToClient(m_hWndHost, reinterpret_cast<LPPOINT>(&rc));
-				::ScreenToClient(m_hWndHost, reinterpret_cast<LPPOINT>(&rc) + 1);
+				::MapWindowPoints(nullptr, m_hWndHost, reinterpret_cast<LPPOINT>(&rc), 2);
 			}
 		}
 	}
 
 	void CDynLayout::Initialize(HWND hWndHost) {
-		assert(hWndHost != nullptr);
+		assert(::IsWindow(hWndHost));
 		if (m_hWndHost != nullptr) {
 			Uninitialize();
 		}
 
 		m_hWndHost = hWndHost;
-		::SetWindowSubclass(m_hWndHost, SubclassProc, reinterpret_cast<UINT_PTR>(this), 0);
+		::SetWindowSubclass(m_hWndHost, SubclassProc, reinterpret_cast<UINT_PTR>(this), reinterpret_cast<UINT_PTR>(this));
 	}
 
 	bool CDynLayout::LoadFromResource(HINSTANCE hInstRes, const wchar_t* pwszResName) {
 		assert(pwszResName != nullptr);
-		if (pwszResName == nullptr)
+		if (pwszResName == nullptr) {
 			return false;
+		}
 
 		assert(m_hWndHost != nullptr);
-		if (m_hWndHost == nullptr)
+		if (m_hWndHost == nullptr) {
 			return false;
+		}
 
 		const auto hDlgLayout = ::FindResourceW(hInstRes, pwszResName, L"AFX_DIALOG_LAYOUT");
 		assert(hDlgLayout != nullptr);
@@ -1148,21 +1161,24 @@ export namespace GDIUT { //Windows GDI related stuff.
 
 		const auto hResData = ::LoadResource(hInstRes, hDlgLayout);
 		assert(hResData != nullptr);
-		if (hResData == nullptr)
+		if (hResData == nullptr) {
 			return false;
+		}
 
 		const auto pResData = ::LockResource(hResData);
 		assert(pResData != nullptr);
-		if (pResData == nullptr)
+		if (pResData == nullptr) {
 			return false;
+		}
 
 		const auto dwSizeRes = ::SizeofResource(hInstRes, hDlgLayout);
-		const auto* pDataBegin = reinterpret_cast<WORD*>(pResData);
-		const auto* const pDataEnd = reinterpret_cast<WORD*>(reinterpret_cast<std::byte*>(pResData) + dwSizeRes);
+		const auto* pDataBegin = reinterpret_cast<const WORD*>(pResData);
+		const auto* const pDataEnd = reinterpret_cast<const WORD*>(static_cast<const std::byte*>(pResData) + dwSizeRes);
 
 		assert(*pDataBegin == 0);
-		if (*pDataBegin != 0) //The first WORD must be zero, it's a header (version number).
+		if (*pDataBegin != 0) { //The first WORD must be zero, it's a header (version number).
 			return false;
+		}
 
 		++pDataBegin; //Past the first WORD is the actual data.
 		auto hWndChild = ::GetWindow(m_hWndHost, GW_CHILD); //First child window in the host window.
@@ -1186,12 +1202,15 @@ export namespace GDIUT { //Windows GDI related stuff.
 	}
 
 	void CDynLayout::Uninitialize() {
-		if (m_hWndHost == nullptr)
+		if (m_hWndHost == nullptr) {
 			return;
+		}
 
 		::RemoveWindowSubclass(m_hWndHost, SubclassProc, reinterpret_cast<UINT_PTR>(this));
 		m_vecItems.clear();
 		m_hWndHost = nullptr;
+		m_rcHostOrig = { };
+		m_fTrack = false;
 	}
 
 	void CDynLayout::UpdateItem(int iItemID, MoveRatio move, SizeRatio size) {
@@ -1199,12 +1218,12 @@ export namespace GDIUT { //Windows GDI related stuff.
 	}
 
 	void CDynLayout::UpdateItem(HWND hWndItem, MoveRatio move, SizeRatio size) {
-		assert(hWndItem != nullptr);
-		if (hWndItem == nullptr)
+		assert(::IsWindow(hWndItem));
+		if (::IsWindow(hWndItem) == FALSE) {
 			return;
+		}
 
-		auto it = std::find_if(m_vecItems.begin(), m_vecItems.end(), [=](const ItemData& id) {
-			return id.hWnd == hWndItem; });
+		auto it = std::ranges::find(m_vecItems, hWndItem, &ItemData::hWnd);
 		assert(it != m_vecItems.end());
 		if (it != m_vecItems.end()) {
 			it->move = move;
@@ -1212,16 +1231,20 @@ export namespace GDIUT { //Windows GDI related stuff.
 		}
 	}
 
+
 	//Private methods.
 
-	void CDynLayout::WMSize(int iWidth, int iHeight)const {
-		if (!m_fTrack)
+	void CDynLayout::WMSize(WPARAM wParam, LPARAM lParam)const {
+		if (!m_fTrack || wParam == SIZE_MINIMIZED || m_vecItems.empty()) {
 			return;
+		}
 
+		const auto u16Width = LOWORD(lParam);
+		const auto u16Height = HIWORD(lParam);
 		const auto iHostWidth = m_rcHostOrig.right - m_rcHostOrig.left;
 		const auto iHostHeight = m_rcHostOrig.bottom - m_rcHostOrig.top;
-		const auto iDeltaX = iWidth - iHostWidth;
-		const auto iDeltaY = iHeight - iHostHeight;
+		const auto iDeltaX = u16Width - iHostWidth;
+		const auto iDeltaY = u16Height - iHostHeight;
 
 		const auto hDWP = ::BeginDeferWindowPos(static_cast<int>(m_vecItems.size()));
 		for (const auto& [hWnd, rc, move, size] : m_vecItems) {
@@ -1236,14 +1259,14 @@ export namespace GDIUT { //Windows GDI related stuff.
 		::EndDeferWindowPos(hDWP);
 	}
 
-	auto CDynLayout::SubclassProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam, UINT_PTR uIDSubclass,
-	 [[maybe_unused]] DWORD_PTR dwRefData)->LRESULT {
+	auto CDynLayout::SubclassProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam, [[maybe_unused]] UINT_PTR uIDSubclass,
+	 DWORD_PTR dwRefData)->LRESULT {
 		switch (uMsg) {
 		case WM_NCDESTROY:
-			reinterpret_cast<CDynLayout*>(uIDSubclass)->Uninitialize();
+			reinterpret_cast<CDynLayout*>(dwRefData)->Uninitialize();
 			break;
 		case WM_SIZE:
-			reinterpret_cast<CDynLayout*>(uIDSubclass)->WMSize(LOWORD(lParam), HIWORD(lParam));
+			reinterpret_cast<CDynLayout*>(dwRefData)->WMSize(wParam, lParam);
 			break;
 		default:
 			break;
@@ -1256,6 +1279,10 @@ export namespace GDIUT { //Windows GDI related stuff.
 	class CLinkCtrl final {
 	public:
 		CLinkCtrl() = default;
+		CLinkCtrl(const CLinkCtrl&) = delete;
+		CLinkCtrl(CLinkCtrl&&) = delete;
+		CLinkCtrl& operator=(const CLinkCtrl&) = delete;
+		CLinkCtrl& operator=(CLinkCtrl&&) = delete;
 		~CLinkCtrl();
 		void Initialize(HWND hWndHost, HWND hWndLink, std::wstring_view wsvURL = { },
 			COLORREF clrBk = RGB(240, 240, 240), COLORREF clrText = RGB(0, 50, 250));
@@ -1266,11 +1293,14 @@ export namespace GDIUT { //Windows GDI related stuff.
 	private:
 		void CreateFonts();
 		auto WMCtlColorStatic(WPARAM wParam, LPARAM lParam) -> INT_PTR;
-		void WMLButtonDown(WPARAM wParam, LPARAM lParam);
-		void WMLButtonUp(WPARAM wParam, LPARAM lParam);
-		void WMMouseMove(WPARAM wParam, LPARAM lParam);
+		void WMLButtonDown();
+		void WMLButtonUp(LPARAM lParam);
+		void WMMouseLeave();
+		void WMMouseMove(LPARAM lParam);
 		auto WMSetCursor() -> INT_PTR;
-		static auto CALLBACK SubclassProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam,
+		static auto CALLBACK SubclassProcHost(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam,
+			UINT_PTR uIDSubclass, DWORD_PTR dwRefData)->LRESULT;
+		static auto CALLBACK SubclassProcLink(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam,
 			UINT_PTR uIDSubclass, DWORD_PTR dwRefData)->LRESULT;
 	private:
 		std::wstring m_wstrURL;
@@ -1290,8 +1320,16 @@ export namespace GDIUT { //Windows GDI related stuff.
 	}
 
 	void CLinkCtrl::Initialize(HWND hWndHost, HWND hWndLink, std::wstring_view wsvURL, COLORREF clrBk, COLORREF clrText) {
-		assert(hWndHost != nullptr);
-		assert(hWndLink != nullptr);
+		if (m_hWndHost != nullptr) {
+			Uninitialize();
+		}
+
+		assert(::IsWindow(hWndHost));
+		assert(::IsWindow(hWndLink));
+		if (::IsWindow(hWndHost) == FALSE || ::IsWindow(hWndLink) == FALSE) {
+			return;
+		}
+
 		m_hWndHost = hWndHost;
 		m_hWndLink = hWndLink;
 		m_clrBk = clrBk;
@@ -1299,16 +1337,28 @@ export namespace GDIUT { //Windows GDI related stuff.
 		m_hbrBk = ::CreateSolidBrush(m_clrBk);
 
 		if (wsvURL.empty()) {
-			wchar_t buff[512];
-			::GetWindowTextW(m_hWndLink, buff, 512);
-			m_wstrURL = buff;
+			if (const auto iLen = ::GetWindowTextLengthW(m_hWndLink); iLen > 0) {
+				m_wstrURL.resize(static_cast<size_t>(iLen) + 1);
+				const auto iCopied = ::GetWindowTextW(m_hWndLink, m_wstrURL.data(), iLen + 1);
+				m_wstrURL.resize(iCopied > 0 ? static_cast<size_t>(iCopied) : 0);
+			}
+			else {
+				m_wstrURL.clear();
+			}
 		}
 		else {
 			m_wstrURL = wsvURL;
 		}
 
+		//Ensure SS_NOTIFY is set, so the static control receives mouse and cursor messages directly.
+		const auto lStyle = ::GetWindowLongPtrW(m_hWndLink, GWL_STYLE);
+		if ((lStyle & SS_NOTIFY) == 0) {
+			::SetWindowLongPtrW(m_hWndLink, GWL_STYLE, lStyle | SS_NOTIFY);
+		}
+
 		CreateFonts();
-		::SetWindowSubclass(m_hWndHost, SubclassProc, reinterpret_cast<UINT_PTR>(this), 0);
+		::SetWindowSubclass(m_hWndHost, SubclassProcHost, reinterpret_cast<UINT_PTR>(this), reinterpret_cast<UINT_PTR>(this));
+		::SetWindowSubclass(m_hWndLink, SubclassProcLink, reinterpret_cast<UINT_PTR>(this), reinterpret_cast<UINT_PTR>(this));
 	}
 
 	void CLinkCtrl::Initialize(HWND hWndHost, int iLinkID, std::wstring_view wsvURL, COLORREF clrBk, COLORREF clrText) {
@@ -1316,40 +1366,53 @@ export namespace GDIUT { //Windows GDI related stuff.
 	}
 
 	void CLinkCtrl::Uninitialize() {
-		if (m_hWndHost == nullptr)
+		if (m_hWndHost == nullptr) {
 			return;
+		}
 
-		::RemoveWindowSubclass(m_hWndHost, SubclassProc, reinterpret_cast<UINT_PTR>(this));
+		if (::GetCapture() == m_hWndLink) {
+			::ReleaseCapture();
+		}
+
+		::RemoveWindowSubclass(m_hWndHost, SubclassProcHost, reinterpret_cast<UINT_PTR>(this));
+		::RemoveWindowSubclass(m_hWndLink, SubclassProcLink, reinterpret_cast<UINT_PTR>(this));
 		::DeleteObject(m_hFontUnderline);
 		::DeleteObject(m_hbrBk);
+		m_hFontUnderline = nullptr;
+		m_hbrBk = nullptr;
 		m_hWndHost = nullptr;
+		m_hWndLink = nullptr;
+		m_fHandCursor = false;
+		m_fLBDownLink = false;
 	}
 
 	void CLinkCtrl::WMDPIChanged() {
 		//This method must be placed into the host window's WM_DPICHANGED handler,
 		//to properly recreate link control's underline font when DPI changes.
 		//Unfortunately, it doesn't work correctly when called from the SubclassProc.
-		//The underline font, for some reason, remains with the size from the previous DPI.
+		//The underline font, for some reasons, remains with the size from the previous DPI.
 		//This is the behavior at least in Windows 11. Looks like a Windows bug.
 
 		CreateFonts();
 	}
 
+
 	//Private methods.
 
 	void CLinkCtrl::CreateFonts() {
 		m_hFontDef = reinterpret_cast<HFONT>(::SendMessageW(m_hWndLink, WM_GETFONT, 0, 0));
-		LOGFONTW lf;
-		::GetObjectW(m_hFontDef, sizeof(lf), &lf);
+		LOGFONTW lf { };
+		::GetObjectW(m_hFontDef != nullptr ? m_hFontDef : ::GetStockObject(DEFAULT_GUI_FONT), sizeof(lf), &lf);
 		lf.lfUnderline = TRUE;
 		::DeleteObject(m_hFontUnderline);
 		m_hFontUnderline = ::CreateFontIndirectW(&lf);
 	}
 
-	auto CLinkCtrl::WMCtlColorStatic(WPARAM wParam, LPARAM lParam)->INT_PTR {
+	auto CLinkCtrl::WMCtlColorStatic(WPARAM wParam, LPARAM lParam) -> INT_PTR {
 		const auto hWndFrom = reinterpret_cast<HWND>(lParam);
-		if (hWndFrom != m_hWndLink)
-			return FALSE; //Default handler.
+		if (hWndFrom != m_hWndLink) {
+			return 0; //Default handler.
+		}
 
 		const auto hDC = reinterpret_cast<HDC>(wParam);
 		::SetTextColor(hDC, m_clrText);
@@ -1358,72 +1421,89 @@ export namespace GDIUT { //Windows GDI related stuff.
 		return reinterpret_cast<INT_PTR>(m_hbrBk);
 	}
 
-	void CLinkCtrl::WMLButtonDown([[maybe_unused]] WPARAM wParam, LPARAM lParam) {
-		const POINT pt { .x { ut::GetXLPARAM(lParam) }, .y { ut::GetYLPARAM(lParam) } };
-		m_fLBDownLink = ::ChildWindowFromPoint(m_hWndHost, pt) == m_hWndLink;
+	void CLinkCtrl::WMLButtonDown() {
+		m_fLBDownLink = true;
+		::SetCapture(m_hWndLink);
 	}
 
-	void CLinkCtrl::WMLButtonUp([[maybe_unused]] WPARAM wParam, LPARAM lParam) {
-		const POINT pt { .x { ut::GetXLPARAM(lParam) }, .y { ut::GetYLPARAM(lParam) } };
-		const auto hWnd = ::ChildWindowFromPoint(m_hWndHost, pt);
-		if (hWnd != m_hWndLink) {
-			m_fLBDownLink = false;
+	void CLinkCtrl::WMLButtonUp(LPARAM lParam) {
+		if (!m_fLBDownLink) {
 			return;
 		}
 
-		if (m_fLBDownLink) {
-			::ShellExecuteW(nullptr, L"open", m_wstrURL.data(), nullptr, nullptr, 0);
+		m_fLBDownLink = false;
+
+		if (::GetCapture() == m_hWndLink) {
+			::ReleaseCapture();
 		}
+
+		CRect rcClient;
+		::GetClientRect(m_hWndLink, &rcClient);
+		const POINT pt { .x { ut::GetXLPARAM(lParam) }, .y { ut::GetYLPARAM(lParam) } };
+		if (rcClient.PtInRect(pt)) {
+			TRACKMOUSEEVENT tme { .cbSize { sizeof(TRACKMOUSEEVENT) }, .dwFlags { TME_LEAVE }, .hwndTrack { m_hWndLink } };
+			::TrackMouseEvent(&tme);
+			if (!m_wstrURL.empty()) {
+				::ShellExecuteW(nullptr, L"open", m_wstrURL.data(), nullptr, nullptr, SW_SHOWNORMAL);
+			}
+		}
+
 	}
 
-	void CLinkCtrl::WMMouseMove([[maybe_unused]] WPARAM wParam, LPARAM lParam) {
-		const POINT pt { .x { ut::GetXLPARAM(lParam) }, .y { ut::GetYLPARAM(lParam) } };
-		const auto hWnd = ::ChildWindowFromPoint(m_hWndHost, pt);
-		if (hWnd == nullptr)
+	void CLinkCtrl::WMMouseLeave() {
+		if (!m_fHandCursor) {
 			return;
+		}
 
-		if (m_fHandCursor != (m_hWndLink == hWnd)) {
-			m_fHandCursor = m_hWndLink == hWnd;
+		m_fHandCursor = false;
+		::InvalidateRect(m_hWndLink, nullptr, FALSE);
+	}
+
+	void CLinkCtrl::WMMouseMove(LPARAM lParam) {
+		CRect rcClient;
+		::GetClientRect(m_hWndLink, &rcClient);
+		const POINT pt { .x { ut::GetXLPARAM(lParam) }, .y { ut::GetYLPARAM(lParam) } };
+		const bool fInRect = rcClient.PtInRect(pt);
+
+		if (m_fHandCursor != fInRect) {
+			m_fHandCursor = fInRect;
+			if (m_fHandCursor) {
+				TRACKMOUSEEVENT tme { .cbSize { sizeof(TRACKMOUSEEVENT) }, .dwFlags { TME_LEAVE }, .hwndTrack { m_hWndLink } };
+				::TrackMouseEvent(&tme);
+			}
 			::InvalidateRect(m_hWndLink, nullptr, FALSE);
+		}
+
+		//While captured, Windows does not send WM_SETCURSOR, so update the cursor directly.
+		if (m_fLBDownLink) {
+			if (m_fHandCursor) {
+				WMSetCursor();
+			}
+			else {
+				static const auto hCurArrow = static_cast<HCURSOR>(::LoadImageW(nullptr, IDC_ARROW, IMAGE_CURSOR,
+					0, 0, LR_DEFAULTSIZE | LR_SHARED));
+				::SetCursor(hCurArrow);
+			}
 		}
 	}
 
 	auto CLinkCtrl::WMSetCursor()->INT_PTR {
-		if (m_fHandCursor) {
-			const auto hCurHand = static_cast<HCURSOR>(::LoadImageW(nullptr, IDC_HAND, IMAGE_CURSOR, 0, 0,
-				LR_DEFAULTSIZE | LR_SHARED));
-			::SetCursor(hCurHand);
-			return TRUE;
-		}
-
-		return 0; //Default cursor.
+		static const auto hCurHand = static_cast<HCURSOR>(::LoadImageW(nullptr, IDC_HAND, IMAGE_CURSOR,
+			0, 0, LR_DEFAULTSIZE | LR_SHARED));
+		::SetCursor(hCurHand);
+		return TRUE;
 	}
 
-	auto CLinkCtrl::SubclassProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam, UINT_PTR uIDSubclass,
-		[[maybe_unused]] DWORD_PTR dwRefData)->LRESULT {
+	auto CLinkCtrl::SubclassProcHost(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam, [[maybe_unused]] UINT_PTR uIDSubclass,
+			DWORD_PTR dwRefData)->LRESULT {
 		switch (uMsg) {
 		case WM_CTLCOLORSTATIC:
-			if (const auto hbr = reinterpret_cast<CLinkCtrl*>(uIDSubclass)->WMCtlColorStatic(wParam, lParam);
-				hbr != 0) {
+			if (const auto hbr = reinterpret_cast<CLinkCtrl*>(dwRefData)->WMCtlColorStatic(wParam, lParam);	hbr != 0) {
 				return hbr;
 			}
 			break;
-		case WM_LBUTTONDOWN:
-			reinterpret_cast<CLinkCtrl*>(uIDSubclass)->WMLButtonDown(wParam, lParam);
-			break;
-		case WM_LBUTTONUP:
-			reinterpret_cast<CLinkCtrl*>(uIDSubclass)->WMLButtonUp(wParam, lParam);
-			break;
-		case WM_MOUSEMOVE:
-			reinterpret_cast<CLinkCtrl*>(uIDSubclass)->WMMouseMove(wParam, lParam);
-			break;
 		case WM_NCDESTROY:
-			reinterpret_cast<CLinkCtrl*>(uIDSubclass)->Uninitialize();
-			break;
-		case WM_SETCURSOR:
-			if (const auto ret = reinterpret_cast<CLinkCtrl*>(uIDSubclass)->WMSetCursor(); ret != FALSE) {
-				return TRUE;
-			}
+			reinterpret_cast<CLinkCtrl*>(dwRefData)->Uninitialize();
 			break;
 		default:
 			break;
@@ -1432,6 +1512,35 @@ export namespace GDIUT { //Windows GDI related stuff.
 		return ::DefSubclassProc(hWnd, uMsg, wParam, lParam);
 	}
 
+	auto CLinkCtrl::SubclassProcLink(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam, UINT_PTR uIDSubclass,
+			DWORD_PTR dwRefData) -> LRESULT {
+		switch (uMsg) {
+		case WM_CAPTURECHANGED:
+			reinterpret_cast<CLinkCtrl*>(dwRefData)->m_fLBDownLink = false;
+			break;
+		case WM_LBUTTONDOWN:
+			reinterpret_cast<CLinkCtrl*>(dwRefData)->WMLButtonDown();
+			return 0;
+		case WM_LBUTTONUP:
+			reinterpret_cast<CLinkCtrl*>(dwRefData)->WMLButtonUp(lParam);
+			return 0;
+		case WM_MOUSELEAVE:
+			reinterpret_cast<CLinkCtrl*>(dwRefData)->WMMouseLeave();
+			break;
+		case WM_MOUSEMOVE:
+			reinterpret_cast<CLinkCtrl*>(dwRefData)->WMMouseMove(lParam);
+			break;
+		case WM_NCDESTROY:
+			::RemoveWindowSubclass(hWnd, SubclassProcLink, uIDSubclass);
+			break;
+		case WM_SETCURSOR:
+			return reinterpret_cast<CLinkCtrl*>(dwRefData)->WMSetCursor();
+		default:
+			break;
+		}
+
+		return ::DefSubclassProc(hWnd, uMsg, wParam, lParam);
+	}
 
 	class CDC {
 	public:
