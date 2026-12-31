@@ -14,6 +14,7 @@ module;
 #include <dwrite_3.h>
 #include <algorithm>
 #include <cassert>
+#include <cmath>
 #include <format>
 #include <locale>
 #include <memory>
@@ -21,6 +22,7 @@ module;
 #include <span>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 export module Utility;
 
@@ -152,17 +154,20 @@ export namespace DXUT {
 	#endif
 		const D3D_FEATURE_LEVEL arrFL[] {
 			D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_10_1, D3D_FEATURE_LEVEL_10_0,
-			D3D_FEATURE_LEVEL_9_3, D3D_FEATURE_LEVEL_9_2, D3D_FEATURE_LEVEL_9_1
-		};
-		ID3D11Device* pD3D11Device;
-		::D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, uDeviceFlags, arrFL, std::size(arrFL),
+			D3D_FEATURE_LEVEL_9_3, D3D_FEATURE_LEVEL_9_2, D3D_FEATURE_LEVEL_9_1 };
+		ID3D11Device* pD3D11Device { };
+		HRESULT hr = ::D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, uDeviceFlags, arrFL, std::size(arrFL),
 			D3D11_SDK_VERSION, &pD3D11Device, nullptr, nullptr);
-		assert(pD3D11Device != nullptr);
+		if (FAILED(hr)) {
+			hr = ::D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, uDeviceFlags, arrFL, std::size(arrFL),
+				D3D11_SDK_VERSION, &pD3D11Device, nullptr, nullptr);
+		}
+		assert(SUCCEEDED(hr) && pD3D11Device != nullptr);
 		return pD3D11Device;
 	}
 
 	[[nodiscard]] auto D3D11GetDXGIDevice(ID3D11Device* pD3D11Device) -> IDXGIDevice1* {
-		IDXGIDevice1* pDXGIDevice1;
+		IDXGIDevice1* pDXGIDevice1 { };
 		pD3D11Device->QueryInterface(&pDXGIDevice1);
 		assert(pDXGIDevice1 != nullptr);
 		return pDXGIDevice1;
@@ -179,26 +184,26 @@ export namespace DXUT {
 		assert(pDXGIAdapter != nullptr);
 		if (pDXGIAdapter == nullptr) { return { }; }
 
-		comptr<IDXGIFactory2> pDXGIFactory2;
+		comptr<IDXGIFactory2> pDXGIFactory2 { };
 		pDXGIAdapter->GetParent(IID_PPV_ARGS(pDXGIFactory2.get_addr()));
 		assert(pDXGIFactory2 != nullptr);
 		if (pDXGIFactory2 == nullptr) { return { }; }
 
-		IDXGISwapChain1* pDXGISwapChain1;
+		IDXGISwapChain1* pDXGISwapChain1 { };
 		pDXGIFactory2->CreateSwapChainForHwnd(pD3D11Device, hWnd, &scd, nullptr, nullptr, &pDXGISwapChain1);
 		assert(pDXGISwapChain1 != nullptr);
 		return pDXGISwapChain1;
 	}
 
 	[[nodiscard]] auto D2DCreateFactory(D2D1_FACTORY_TYPE eD2DFT = D2D1_FACTORY_TYPE_SINGLE_THREADED) -> ID2D1Factory1* {
-		ID2D1Factory1* pD2DFactory1;
+		ID2D1Factory1* pD2DFactory1 { };
 		::D2D1CreateFactory(eD2DFT, IID_PPV_ARGS(&pD2DFactory1));
 		assert(pD2DFactory1 != nullptr);
 		return pD2DFactory1;
 	}
 
 	[[nodiscard]] auto D2DCreateDevice(ID2D1Factory1* pD2DFactory, IDXGIDevice1* pDXGIDevice) -> ID2D1Device* {
-		ID2D1Device* pD2DDevice;
+		ID2D1Device* pD2DDevice { };
 		pD2DFactory->CreateDevice(pDXGIDevice, &pD2DDevice);
 		assert(pD2DDevice != nullptr);
 		return pD2DDevice;
@@ -206,7 +211,7 @@ export namespace DXUT {
 
 	[[nodiscard]] auto D2DCreateDeviceContext(ID2D1Device* pD2DDevice) -> ID2D1DeviceContext* {
 		assert(pD2DDevice);
-		ID2D1DeviceContext* pD2DDeviceContext;
+		ID2D1DeviceContext* pD2DDeviceContext { };
 		pD2DDevice->CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE, &pD2DDeviceContext);
 		assert(pD2DDeviceContext != nullptr);
 		return pD2DDeviceContext;
@@ -215,12 +220,12 @@ export namespace DXUT {
 	[[nodiscard]] auto D2DCreateBitmapFromDXGISurface(ID2D1DeviceContext* pD2DDC, IDXGISwapChain1* pDXGISwapChain) -> ID2D1Bitmap1* {
 		assert(pD2DDC != nullptr);
 		assert(pDXGISwapChain != nullptr);
-		comptr<IDXGISurface> pDXGISurface;
+		comptr<IDXGISurface> pDXGISurface { };
 		pDXGISwapChain->GetBuffer(0, IID_PPV_ARGS(pDXGISurface.get_addr()));
 		assert(pDXGISurface != nullptr);
 		if (pDXGISurface == nullptr) { return { }; }
 
-		ID2D1Bitmap1* pD2DBitmap1;
+		ID2D1Bitmap1* pD2DBitmap1 { };
 		const auto bp = D2D1::BitmapProperties1(D2D1_BITMAP_OPTIONS_TARGET | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
 		   D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
 		pD2DDC->CreateBitmapFromDxgiSurface(pDXGISurface, bp, &pD2DBitmap1);
@@ -228,7 +233,7 @@ export namespace DXUT {
 	}
 
 	[[nodiscard]] auto DWCreateFactory(DWRITE_FACTORY_TYPE eDWFT = DWRITE_FACTORY_TYPE_SHARED) -> IDWriteFactory3* {
-		IDWriteFactory3* pDWriteFactory3;
+		IDWriteFactory3* pDWriteFactory3 { };
 		::DWriteCreateFactory(eDWFT, __uuidof(pDWriteFactory3), reinterpret_cast<IUnknown**>(&pDWriteFactory3));
 		assert(pDWriteFactory3 != nullptr);
 		return pDWriteFactory3;
@@ -241,7 +246,7 @@ export namespace DXUT {
 		assert(pTextFormat != nullptr);
 		if (pTextFormat == nullptr) { return { }; }
 
-		IDWriteTextFormat1* pTextFormat1;
+		IDWriteTextFormat1* pTextFormat1 { };
 		pTextFormat->QueryInterface(&pTextFormat1);
 		return pTextFormat1;
 	}
@@ -255,78 +260,105 @@ export namespace DXUT {
 		assert(pTextLayout != nullptr);
 		if (pTextLayout == nullptr) { return { }; }
 
-		IDWriteTextLayout1* pTextLayout1;
+		IDWriteTextLayout1* pTextLayout1 { };
 		pTextLayout->QueryInterface(&pTextLayout1);
 		return pTextLayout1;
 	}
 
 	[[nodiscard]] auto DWGetSystemFonts(IDWriteFactory3* pDWriteFactory, const wchar_t* pwszLocale = L"en-US")
 		-> std::vector<DWFONTFAMILY> {
-		const auto lmbGetWstrLocale = [=](IDWriteLocalizedStrings* pLocStrings)->std::wstring {
-			if (pLocStrings == nullptr) {
+		assert(pDWriteFactory != nullptr);
+		if (pDWriteFactory == nullptr) {
+			return { };
+		}
+
+		const auto lmbReadAt = [](auto* pLocStrings, UINT32 u32Index) -> std::wstring {
+			UINT32 u32Len { };
+			if (FAILED(pLocStrings->GetStringLength(u32Index, &u32Len)) || u32Len == 0) {
 				return { };
 			}
-
-			UINT32 u32Index;
-			BOOL fExist;
-			if (pLocStrings->FindLocaleName(pwszLocale, &u32Index, &fExist); fExist) {
-				wchar_t buff[64];
-				pLocStrings->GetString(u32Index, buff, std::size(buff));
-				return buff;
-			}
-			return { }; };
-		const auto lmbGetWstrFirst = [](IDWriteLocalizedStrings* pLocStrings)->std::wstring {
-			if (pLocStrings == nullptr) {
+			std::wstring wstr(u32Len + 1, L'\0');
+			if (FAILED(pLocStrings->GetString(u32Index, wstr.data(), u32Len + 1))) {
 				return { };
 			}
-
-			wchar_t buff[64];
-			pLocStrings->GetString(0, buff, std::size(buff));
-			return buff;
+			wstr.resize(u32Len);
+			return wstr;
 			};
-		const auto lmbGetWstrAll = [](IDWriteLocalizedStrings* pLocStrings)->std::vector<std::wstring> {
+
+		const auto lmbGetWstrLocale = [pwszLocale, &lmbReadAt](IDWriteLocalizedStrings* pLocStrings) -> std::wstring {
 			if (pLocStrings == nullptr) {
 				return { };
 			}
 
-			const auto sCount = pLocStrings->GetCount();
+			UINT32 u32Index { };
+			BOOL fExist { FALSE };
+			if (pwszLocale != nullptr && SUCCEEDED(pLocStrings->FindLocaleName(pwszLocale, &u32Index, &fExist)) && fExist) {
+				return lmbReadAt(pLocStrings, u32Index);
+			}
+			if (SUCCEEDED(pLocStrings->FindLocaleName(L"en-US", &u32Index, &fExist)) && fExist) {
+				return lmbReadAt(pLocStrings, u32Index);
+			}
+			return pLocStrings->GetCount() > 0 ? lmbReadAt(pLocStrings, 0) : std::wstring { };
+			};
+
+		const auto lmbGetWstrFirst = [&lmbReadAt](IDWriteLocalizedStrings* pLocStrings) -> std::wstring {
+			if (pLocStrings == nullptr || pLocStrings->GetCount() == 0) {
+				return { };
+			}
+			return lmbReadAt(pLocStrings, 0);
+			};
+
+		const auto lmbGetWstrAll = [&lmbReadAt](IDWriteLocalizedStrings* pLocStrings) -> std::vector<std::wstring> {
+			if (pLocStrings == nullptr) {
+				return { };
+			}
+
+			const auto uCount = pLocStrings->GetCount();
 			std::vector<std::wstring> vec;
-			vec.reserve(sCount);
-			for (auto i = 0U; i < sCount; ++i) {
-				wchar_t buff[64];
-				pLocStrings->GetString(i, buff, std::size(buff));
-				vec.emplace_back(buff);
+			vec.reserve(uCount);
+			for (auto i = 0U; i < uCount; ++i) {
+				vec.emplace_back(lmbReadAt(pLocStrings, i));
 			}
 			return vec;
 			};
 
 		comptr<IDWriteFontSet> pSysFontSet;
 		pDWriteFactory->GetSystemFontSet(pSysFontSet);
-		assert(pSysFontSet);
-		if (!pSysFontSet) { return { }; }
+		assert(pSysFontSet != nullptr);
+		if (pSysFontSet == nullptr) {
+			return { };
+		}
 
 		comptr<IDWriteStringList> pStringsFamilyName;
 		pSysFontSet->GetPropertyValues(DWRITE_FONT_PROPERTY_ID_WEIGHT_STRETCH_STYLE_FAMILY_NAME, pwszLocale,
 			pStringsFamilyName);
-		assert(pStringsFamilyName);
-		if (!pStringsFamilyName) { return{ }; }
+		assert(pStringsFamilyName != nullptr);
+		if (pStringsFamilyName == nullptr) {
+			return { };
+		}
 
-		const auto iCountFontFamilies = pStringsFamilyName->GetCount(); //How many unique Font Family Names.
+		const auto uCountFontFamilies = pStringsFamilyName->GetCount();
 		std::vector<DWFONTFAMILY> vecFontInfo;
-		vecFontInfo.reserve(iCountFontFamilies);
-		for (auto iFontFamily = 0U; iFontFamily < iCountFontFamilies; ++iFontFamily) {
-			wchar_t buffFamilyName[64];
-			pStringsFamilyName->GetString(iFontFamily, buffFamilyName, std::size(buffFamilyName));
-			const DWRITE_FONT_PROPERTY fp { .propertyId { DWRITE_FONT_PROPERTY_ID_WEIGHT_STRETCH_STYLE_FAMILY_NAME },
-				.propertyValue { buffFamilyName } };
+		vecFontInfo.reserve(uCountFontFamilies);
+
+		for (auto iFontFamily = 0U; iFontFamily < uCountFontFamilies; ++iFontFamily) {
+			auto wstrFamilyName = lmbReadAt(pStringsFamilyName.get(), iFontFamily);
+			const DWRITE_FONT_PROPERTY fp {
+				.propertyId { DWRITE_FONT_PROPERTY_ID_WEIGHT_STRETCH_STYLE_FAMILY_NAME },
+				.propertyValue { wstrFamilyName.data() }
+			};
 			comptr<IDWriteFontSet> pFamilyNameSet;
 			pSysFontSet->GetMatchingFonts(&fp, 1, pFamilyNameSet);
-			const auto iCountFontFaces = pFamilyNameSet->GetFontCount(); //How many fonts (Font Face) within this Family Name.
+			if (pFamilyNameSet == nullptr) {
+				continue;
+			}
+
+			const auto uCountFontFaces = pFamilyNameSet->GetFontCount();
 			std::vector<DWFONTFACE> vecFontFaceInfo;
-			vecFontFaceInfo.reserve(iCountFontFaces);
+			vecFontFaceInfo.reserve(uCountFontFaces);
 
 			bool fIsMonospaced { false };
-			if (iCountFontFaces > 0) {
+			if (uCountFontFaces > 0) {
 				comptr<IDWriteFontFaceReference> pFontFaceReference;
 				pFamilyNameSet->GetFontFaceReference(0, pFontFaceReference);
 				if (pFontFaceReference != nullptr) {
@@ -338,8 +370,8 @@ export namespace DXUT {
 				}
 			}
 
-			for (auto iFontFace = 0U; iFontFace < iCountFontFaces; ++iFontFace) {
-				BOOL f;
+			for (auto iFontFace = 0U; iFontFace < uCountFontFaces; ++iFontFace) {
+				BOOL f { FALSE };
 				comptr<IDWriteLocalizedStrings> pStrTypographicFamilyName;
 				comptr<IDWriteLocalizedStrings> pStrWeightStretchStyleFaceName;
 				comptr<IDWriteLocalizedStrings> pStrFullName;
@@ -379,8 +411,11 @@ export namespace DXUT {
 					.wstrTypographicFaceName { lmbGetWstrLocale(pStrTypographicFaceName) } });
 			}
 
-			vecFontInfo.emplace_back(DWFONTFAMILY { .wstrFamilyName { buffFamilyName }, .wstrLocale { pwszLocale },
-				.vecFontFaceInfo { std::move(vecFontFaceInfo) }, .fIsMonospaced { fIsMonospaced } });
+			vecFontInfo.emplace_back(DWFONTFAMILY {
+				.wstrFamilyName { std::move(wstrFamilyName) },
+				.wstrLocale { pwszLocale != nullptr ? pwszLocale : L"" },
+				.vecFontFaceInfo { std::move(vecFontFaceInfo) },
+				.fIsMonospaced { fIsMonospaced } });
 		}
 
 		return vecFontInfo;
@@ -412,8 +447,17 @@ export namespace DXUT {
 		CTextEffect(ID2D1Brush* pBrushBk, ID2D1Brush* pBrushText) : m_pBrushBk(pBrushBk), m_pBrushText(pBrushText) { }
 		auto AddRef() -> ULONG override { return 1UL; }
 		auto Release() -> ULONG override { return 1UL; }
-		auto QueryInterface([[maybe_unused]] const IID& riid, [[maybe_unused]] void** ppvObject) -> HRESULT override {
-			return E_NOTIMPL;
+		auto QueryInterface(const IID& riid, void** ppvObject) -> HRESULT override {
+			if (ppvObject == nullptr) {
+				return E_POINTER;
+			}
+			if (riid == __uuidof(IUnknown)) {
+				*ppvObject = static_cast<IUnknown*>(this);
+				AddRef();
+				return S_OK;
+			}
+			*ppvObject = nullptr;
+			return E_NOINTERFACE;
 		}
 		[[nodiscard]] auto GetBkBrush()const -> ID2D1Brush* { return m_pBrushBk; };
 		[[nodiscard]] auto GetTextBrush()const -> ID2D1Brush* { return m_pBrushText; };
@@ -454,8 +498,10 @@ export namespace DXUT {
 			const DWRITE_GLYPH_RUN* pGR, [[maybe_unused]] const DWRITE_GLYPH_RUN_DESCRIPTION* pGRD, IUnknown* pEffect) -> HRESULT override {
 			ID2D1Brush* pBrushText;
 			if (const auto pTextEffect = static_cast<CTextEffect*>(pEffect); pTextEffect != nullptr) {
-				const auto pBrushBk = pTextEffect->GetBkBrush();
 				pBrushText = pTextEffect->GetTextBrush();
+				if (pBrushText == nullptr) {
+					pBrushText = m_context.pBrushTextDef;
+				}
 
 				float flTextWidth = 0;
 				for (UINT32 i = 0; i < pGR->glyphCount; ++i) {
@@ -467,9 +513,11 @@ export namespace DXUT {
 				const auto flAdjust = pGR->fontEmSize / fm.designUnitsPerEm;
 				const auto flAscent = fm.ascent * flAdjust;
 				const auto flDescent = fm.descent * flAdjust;
-				const auto rcBk = D2D1::RectF(flBaseLineX, flBaseLineY - flAscent,
-					flBaseLineX + flTextWidth, flBaseLineY + flDescent);
-				m_context.pDeviceContext->FillRectangle(rcBk, pBrushBk);
+				const auto rcBk = D2D1::RectF(flBaseLineX, flBaseLineY - flAscent, flBaseLineX + flTextWidth, flBaseLineY + flDescent);
+
+				if (const auto pBrushBk = pTextEffect->GetBkBrush(); pBrushBk != nullptr) {
+					m_context.pDeviceContext->FillRectangle(rcBk, pBrushBk);
+				}
 			}
 			else {
 				pBrushText = m_context.pBrushTextDef;
@@ -525,16 +573,15 @@ export namespace GDIUT { //Windows GDI related stuff.
 	}
 
 	template<typename T>
-	auto CALLBACK WndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)->LRESULT
-	{
-		//Different IHexCtrl objects will share the same WndProc<ExactTypeHere> function.
+	auto CALLBACK WndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)->LRESULT {
+		//Different objects will share the same WndProc<T> function.
 		//Hence, the map is needed to differentiate these objects. 
-		//The DlgProc<T> works absolutely the same way.
-		static std::unordered_map<HWND, T*> uMap;
+		//The DlgProc<T> works exactly the same way.
+		thread_local static std::unordered_map<HWND, T*> uMap;
 
 		//CREATESTRUCTW::lpCreateParams always possesses `this` pointer, passed to the CreateWindowExW
 		//function as lpParam. We save it to the static uMap to have access to this->ProcessMsg() method.
-		if (uMsg == WM_CREATE) {
+		if (uMsg == WM_NCCREATE) {
 			const auto lpCS = reinterpret_cast<LPCREATESTRUCTW>(lParam);
 			if (lpCS->lpCreateParams != nullptr) {
 				uMap[hWnd] = reinterpret_cast<T*>(lpCS->lpCreateParams);
@@ -560,7 +607,7 @@ export namespace GDIUT { //Windows GDI related stuff.
 		//Non-processed messages should not be passed neither to DefWindowProcW nor to DefDlgProcW.
 		//Processed messages should return any non-zero value, depending on message type.
 
-		static std::unordered_map<HWND, T*> uMap;
+		thread_local static std::unordered_map<HWND, T*> uMap;
 
 		//DialogBoxParamW and CreateDialogParamW dwInitParam arg is sent with WM_INITDIALOG as lParam.
 		if (uMsg == WM_INITDIALOG) {
@@ -1650,6 +1697,10 @@ export namespace GDIUT { //Windows GDI related stuff.
 		CBackBufferDC& operator=(const CBackBufferDC&) = delete;
 		~CBackBufferDC() { Release(); }
 		[[nodiscard]] auto Prepare(HDC hDCOrig, int iWidth, int iHeight) -> HDC {
+			if (iWidth <= 0 || iHeight <= 0) {
+				return nullptr;
+			}
+
 			if (m_hDC == nullptr) {
 				m_hDC = ::CreateCompatibleDC(hDCOrig);
 				assert(m_hDC != nullptr);
@@ -1700,6 +1751,10 @@ export namespace GDIUT { //Windows GDI related stuff.
 		CMemDC(const CMemDC&) = delete;
 		CMemDC& operator=(const CMemDC&) = delete;
 		~CMemDC() {
+			if (m_hDC == nullptr) {
+				return;
+			}
+
 			const auto iWidth = m_rc.right - m_rc.left;
 			const auto iHeight = m_rc.bottom - m_rc.top;
 			::SetViewportOrgEx(m_hDC, 0, 0, nullptr); //Restore back to {0, 0}.
@@ -1709,6 +1764,7 @@ export namespace GDIUT { //Windows GDI related stuff.
 		HDC m_hDCOrig { };
 		RECT m_rc { };
 	};
+
 
 	class CWnd {
 	public:
@@ -2112,10 +2168,15 @@ export namespace GDIUT { //Windows GDI related stuff.
 
 	class CMenuColor final : public CMenu {
 	public:
-		CMenuColor(HMENU hMenu) : CMenu(hMenu) { };
-		CMenuColor(HMENU hMenu, const MENUCOLORS& clrs) : CMenuColor(hMenu) { m_clrs = clrs; };
-		[[nodiscard]] auto ProcessMsg(const MSG& msg) -> LRESULT;
-		void SetColors(const MENUCOLORS& clrs);
+		CMenuColor() = default;
+		CMenuColor(HMENU hMenu) : CMenu(hMenu) { }
+		CMenuColor(HMENU hMenu, const MENUCOLORS& clrs) : CMenuColor(hMenu) { m_clrs = clrs; }
+		CMenuColor(const CMenuColor&) = delete;
+		CMenuColor(CMenuColor&&) = delete;
+		CMenuColor& operator=(const CMenuColor&) = delete;
+		CMenuColor& operator=(CMenuColor&&) = delete;
+		~CMenuColor() = default;
+		void SetColors(const MENUCOLORS& mc)noexcept;
 		BOOL TrackPopupMenu(int iX, int iY, HWND hWndOwner, UINT uFlags = TPM_LEFTALIGN | TPM_TOPALIGN | TPM_LEFTBUTTON);
 	private:
 		struct STRINGINFO {
@@ -2126,16 +2187,21 @@ export namespace GDIUT { //Windows GDI related stuff.
 		};
 		[[nodiscard]] auto GetStringInfo(HDC hDC, std::wstring_view wsv)const -> STRINGINFO;
 		void MakeOwnerDraw(HMENU hMenu);
-		auto OnDrawItem(const MSG& msg) -> LRESULT;
-		auto OnMeasureItem(const MSG& msg) -> LRESULT;
+		auto OnDrawItem(LPARAM lParam) -> LRESULT;
+		auto OnMeasureItem(LPARAM lParam) -> LRESULT;
+		static auto CALLBACK SubclassProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam,
+			UINT_PTR uIDSubclass, DWORD_PTR dwRefData)->LRESULT;
 	private:
-		struct ITEMINFO { //Owner draw menu item information.
+		struct ITEMINFO { //Owner draw menu item information + original state for restoration.
 			HMENU hMenu { };
 			HBITMAP hBmp { };
+			ULONG_PTR dwItemDataOrig { };
+			UINT fTypeOrig { };
 			UINT uItemID { };
 			WORD wItemPos { };
 		};
 		std::vector<std::unique_ptr<ITEMINFO>> m_vecItemInfo;
+		std::unordered_map<HMENU, UINT> m_mapMenuWidths;
 		MENUCOLORS m_clrs;
 		HWND m_hWndOwner { };
 		HFONT m_hFont { };
@@ -2150,66 +2216,45 @@ export namespace GDIUT { //Windows GDI related stuff.
 		std::uint16_t m_u16SizeHeightItem { };
 	};
 
-	auto CMenuColor::ProcessMsg(const MSG& msg)->LRESULT
-	{
-		switch (msg.message) {
-		case WM_COMMAND:
-		case WM_ENTERMENULOOP:
-		case WM_INITMENU:
-		case WM_INITMENUPOPUP:
-		case WM_MENUCHAR:
-		case WM_MENUCOMMAND:
-		case WM_MENUSELECT:
-		case WM_UNINITMENUPOPUP:
-			::SendMessageW(m_hWndOwner, msg.message, msg.wParam, msg.lParam);
-			return 0;
-		case WM_DRAWITEM: return OnDrawItem(msg);
-		case WM_MEASUREITEM: return OnMeasureItem(msg);
-		default: return DefWndProc(msg);
-		}
-	}
-
-	void CMenuColor::SetColors(const MENUCOLORS& clrs)
-	{
+	void CMenuColor::SetColors(const MENUCOLORS& clrs)noexcept {
 		m_clrs = clrs;
 	}
 
-	BOOL CMenuColor::TrackPopupMenu(int iX, int iY, HWND hWndOwner, UINT uFlags)
-	{
-		constexpr auto pwszClassName { L"MenuColorWndMsg" };
-		WNDCLASSEXW wc { };
-		if (::GetClassInfoExW(nullptr, pwszClassName, &wc) == FALSE) {
-			wc.cbSize = sizeof(WNDCLASSEXW);
-			wc.style = CS_GLOBALCLASS;
-			wc.lpfnWndProc = WndProc<CMenuColor>;
-			wc.lpszClassName = pwszClassName;
-			if (::RegisterClassExW(&wc) == 0) {
-				assert(false);
-				return FALSE;
-			}
+	BOOL CMenuColor::TrackPopupMenu(int iX, int iY, HWND hWndOwner, UINT uFlags) {
+		assert(IsMenu());
+		assert(::IsWindow(hWndOwner));
+		if (!IsMenu() || ::IsWindow(hWndOwner) == FALSE) {
+			return FALSE;
 		}
 
-		const auto hWndMsg = ::CreateWindowExW(0, pwszClassName, nullptr, 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, nullptr, this);
+		//Use a built-in message-only window + subclassing to avoid global WNDCLASSEX registration collisions.
+		const auto hWndMsg = ::CreateWindowExW(0, L"Static", nullptr, 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, nullptr, nullptr);
 		if (hWndMsg == nullptr) {
 			assert(false);
 			return FALSE;
 		}
 
+		::SetWindowSubclass(hWndMsg, SubclassProc, reinterpret_cast<UINT_PTR>(this), reinterpret_cast<UINT_PTR>(this));
+
 		m_hWndOwner = hWndOwner;
+		const auto uDPI = ::GetDpiForWindow(hWndOwner);
+		const auto flDPIScale = static_cast<float>(uDPI) / USER_DEFAULT_SCREEN_DPI;
+
 		NONCLIENTMETRICSW ncm { .cbSize { sizeof(NONCLIENTMETRICSW) } };
-		::SystemParametersInfoW(SPI_GETNONCLIENTMETRICS, ncm.cbSize, &ncm, 0); //Get System Default UI Font.
+		::SystemParametersInfoForDpi(SPI_GETNONCLIENTMETRICS, ncm.cbSize, &ncm, 0, uDPI); //Per-monitor DPI UI font.
 		m_hFont = ::CreateFontIndirectW(&ncm.lfMenuFont);
 		m_hPen = ::CreatePen(PS_SOLID, 1, m_clrs.clrSepar);
 
 		const auto hDC = ::GetDC(hWndOwner);
-		const auto flDPIScale = static_cast<float>(::GetDeviceCaps(hDC, LOGPIXELSY)) / USER_DEFAULT_SCREEN_DPI;
+		const auto hOldFont = ::SelectObject(hDC, m_hFont);
 		TEXTMETRICW tm;
-		::SelectObject(hDC, m_hFont);
 		::GetTextMetricsW(hDC, &tm);
 		const SIZE sizeFont { .cx { tm.tmAveCharWidth }, .cy { tm.tmHeight + tm.tmExternalLeading } };
 		SIZE sizeTab { };
 		::GetTextExtentPoint32W(hDC, L"        ", 8, &sizeTab); //One tab ('\t') is replaced with 8 spaces.
+		::SelectObject(hDC, hOldFont);
 		::ReleaseDC(hWndOwner, hDC);
+
 		m_ptIcon.x = static_cast<int>(4 * flDPIScale);
 		m_ptIcon.y = static_cast<int>(4 * flDPIScale);
 		m_u16SizeTab = static_cast<std::uint16_t>(sizeTab.cx);
@@ -2224,85 +2269,101 @@ export namespace GDIUT { //Windows GDI related stuff.
 		const MENUINFO mi { .cbSize { sizeof(MENUINFO) }, .fMask { MIM_BACKGROUND | MIM_APPLYTOSUBMENUS },
 			.hbrBack { hBrushBk } };
 		::SetMenuInfo(GetHMENU(), &mi);
+
 		m_vecItemInfo.clear();
+		m_mapMenuWidths.clear();
 		MakeOwnerDraw(GetHMENU());
 
 		const auto ret = CMenu::TrackPopupMenu(iX, iY, hWndMsg, uFlags | TPM_RETURNCMD);
-		if ((uFlags & TPM_RETURNCMD) == 0 && (uFlags & TPM_NONOTIFY) == 0) {
+		if (ret != 0 && (uFlags & TPM_RETURNCMD) == 0 && (uFlags & TPM_NONOTIFY) == 0) {
 			::SendMessageW(hWndOwner, WM_COMMAND, MAKEWPARAM(ret, 0), 0);
 		}
 
+		//Restore original menu item types, bitmaps, and item data so the HMENU can be safely reused.
+		for (const auto& pII : m_vecItemInfo) {
+			const MENUITEMINFOW miiRestore { .cbSize { sizeof(MENUITEMINFOW) },
+				.fMask { MIIM_FTYPE | MIIM_BITMAP | MIIM_DATA }, .fType { pII->fTypeOrig },
+				.dwItemData { pII->dwItemDataOrig }, .hbmpItem { pII->hBmp } };
+			CMenu(pII->hMenu).SetItemInfo(pII->wItemPos, &miiRestore, false);
+		}
+
+		m_vecItemInfo.clear();
+		m_mapMenuWidths.clear();
+
+		::RemoveWindowSubclass(hWndMsg, SubclassProc, reinterpret_cast<UINT_PTR>(this));
+		::DestroyWindow(hWndMsg);
 		::DeleteObject(hBrushBk);
 		::DeleteObject(m_hFont);
 		::DeleteObject(m_hPen);
-		::DestroyWindow(hWndMsg);
-		::UnregisterClassW(pwszClassName, nullptr);
-
-		for (const auto& vec : m_vecItemInfo) {
-			if (vec->hBmp != nullptr) {
-				CMenu(vec->hMenu).SetItemBitmap(vec->wItemPos, vec->hBmp, false); //Restore original bitmap.
-			}
-		}
+		m_hFont = nullptr;
+		m_hPen = nullptr;
+		m_hWndOwner = nullptr;
 
 		return ret;
 	}
 
+
 	//Private methods.
 
-	auto CMenuColor::GetStringInfo(HDC hDC, std::wstring_view wsv)const->STRINGINFO
-	{
+	auto CMenuColor::GetStringInfo(HDC hDC, std::wstring_view wsv)const->STRINGINFO {
 		STRINGINFO si;
-		const auto sTabPos = wsv.find_first_of(L'\t');
-		if (sTabPos != std::wstring_view::npos) {
+		if (const auto sTabPos = wsv.find(L'\t'); sTabPos != std::wstring_view::npos) {
 			si.wsvBeforeTab = wsv.substr(0, sTabPos);
 			si.wsvAfterTab = wsv.substr(sTabPos + 1);
 		}
-		else { si.wsvBeforeTab = wsv; }
+		else {
+			si.wsvBeforeTab = wsv;
+		}
 
 		SIZE sz;
-		::SelectObject(hDC, m_hFont);
 		::GetTextExtentPoint32W(hDC, si.wsvBeforeTab.data(), static_cast<int>(si.wsvBeforeTab.size()), &sz);
-		si.u16SizeBeforeTabPx = static_cast<std::int16_t>(sz.cx);
-		::GetTextExtentPoint32W(hDC, si.wsvAfterTab.data(), static_cast<int>(si.wsvAfterTab.size()), &sz);
-		si.u16SizeAfterTabPx = static_cast<std::int16_t>(sz.cx);
+		si.u16SizeBeforeTabPx = static_cast<std::uint16_t>(sz.cx);
+		if (!si.wsvAfterTab.empty()) {
+			::GetTextExtentPoint32W(hDC, si.wsvAfterTab.data(), static_cast<int>(si.wsvAfterTab.size()), &sz);
+			si.u16SizeAfterTabPx = static_cast<std::uint16_t>(sz.cx);
+		}
 
 		return si;
 	}
 
-	void CMenuColor::MakeOwnerDraw(HMENU hMenu)
-	{
+	void CMenuColor::MakeOwnerDraw(HMENU hMenu) {
 		assert(hMenu != nullptr);
 		CMenu menu(hMenu);
-		for (auto i = 0; i < menu.GetItemsCount(); ++i) {
+		const auto iCount = menu.GetItemsCount();
+		for (auto i = 0; i < iCount; ++i) {
 			MENUITEMINFOW mii { .cbSize { sizeof(MENUITEMINFOW) }, .fMask { MIIM_FTYPE | MIIM_ID | MIIM_DATA | MIIM_BITMAP } };
 			menu.GetItemInfo(i, &mii, false);
 			const auto& uptr = m_vecItemInfo.emplace_back(std::make_unique<ITEMINFO>(ITEMINFO {
-				.hMenu { menu }, .hBmp { mii.hbmpItem }, .uItemID { mii.wID }, .wItemPos { static_cast<WORD>(i) } }));
+				.hMenu { menu }, .hBmp { mii.hbmpItem }, .dwItemDataOrig { mii.dwItemData },
+				.fTypeOrig { mii.fType }, .uItemID { mii.wID }, .wItemPos { static_cast<WORD>(i) } }));
 			mii.fType |= MF_OWNERDRAW;
-			//When hbmpItem is not null or HBMMENU_CALLBACK, the WM_MEASUREITEM message would not be sent for that item,
-			//even if the MF_OWNERDRAW flag is set (another Windows idiocy).
+			//When hbmpItem is not null or HBMMENU_CALLBACK, WM_MEASUREITEM would not be sent for that item,
+			//even if the MF_OWNERDRAW flag is set.
 			mii.hbmpItem = HBMMENU_CALLBACK;
 			mii.dwItemData = reinterpret_cast<ULONG_PTR>(uptr.get());
 			menu.SetItemInfo(i, &mii, false);
-			if (auto menuSub(menu.GetSubMenu(i)); menuSub.IsMenu()) {
+			if (const auto menuSub = menu.GetSubMenu(i); menuSub.IsMenu()) {
 				MakeOwnerDraw(menuSub);
 			}
 		}
 	}
 
-	auto CMenuColor::OnDrawItem(const MSG& msg)->LRESULT
-	{
-		const auto pDIS = reinterpret_cast<LPDRAWITEMSTRUCT>(msg.lParam);
+	auto CMenuColor::OnDrawItem(LPARAM lParam) -> LRESULT {
+		const auto pDIS = reinterpret_cast<LPDRAWITEMSTRUCT>(lParam);
 		const auto pII = reinterpret_cast<ITEMINFO*>(pDIS->itemData);
+		if (pII == nullptr) {
+			return FALSE;
+		}
+
 		const auto uPos = pII->wItemPos;
 		const CMenu menu(pII->hMenu);
 		const CDC dc(pDIS->hDC);
 		const CRect rc(pDIS->rcItem);
-		const auto fIsSelected = pDIS->itemState & ODS_SELECTED;
-		const auto fIsDisabled = pDIS->itemState & ODS_DISABLED;
-		const auto fIsGrayed = pDIS->itemState & ODS_GRAYED;
-		const auto fIsChecked = pDIS->itemState & ODS_CHECKED;
-		const auto fIsSepar = menu.IsItemSepar(uPos);
+		const auto fIsSelected = (pDIS->itemState & ODS_SELECTED) != 0;
+		const auto fIsDisabled = (pDIS->itemState & ODS_DISABLED) != 0;
+		const auto fIsGrayed = (pDIS->itemState & ODS_GRAYED) != 0;
+		const auto fIsChecked = (pDIS->itemState & ODS_CHECKED) != 0;
+		const auto fIsSepar = (pII->fTypeOrig & MFT_SEPARATOR) != 0;
 
 		COLORREF clrBk;
 		COLORREF clrTxt;
@@ -2322,12 +2383,13 @@ export namespace GDIUT { //Windows GDI related stuff.
 		dc.FillSolidRect(rc, clrBk); //Fill background.
 
 		if (fIsSepar) { //Draw separator item.
-			dc.SelectObject(m_hPen);
+			const auto hOldPen = dc.SelectObject(m_hPen);
 			dc.MoveTo(rc.left + m_u16SizeOffsetSepar, rc.top + (rc.Height() / 2));
 			dc.LineTo(rc.right - m_u16SizeOffsetSepar, rc.top + (rc.Height() / 2));
+			dc.SelectObject(hOldPen);
 		}
 		else { //Draw item text.
-			dc.SelectObject(m_hFont);
+			const auto hOldFont = dc.SelectObject(m_hFont);
 			dc.SetTextColor(clrTxt);
 			dc.SetBkColor(clrBk);
 			CRect rcText = rc;
@@ -2338,6 +2400,7 @@ export namespace GDIUT { //Windows GDI related stuff.
 			if (si.u16SizeAfterTabPx > 0) {
 				dc.DrawTextW(si.wsvAfterTab, rcText, DT_SINGLELINE | DT_RIGHT | DT_VCENTER);
 			}
+			dc.SelectObject(hOldFont);
 		}
 
 		if (fIsChecked) { //Draw item's own "check" bitmap, if exists.
@@ -2346,54 +2409,90 @@ export namespace GDIUT { //Windows GDI related stuff.
 			}
 			else { //Draw default Windows "check" bitmap.
 				const auto dcMem = dc.CreateCompatibleDC();
-				const auto bmpMH = ::CreateBitmap(m_u16SizeIcon, m_u16SizeIcon, 1, 1, nullptr); //Monohrome bitmap.
-				const auto uState = menu.GetItemState(uPos, false) & MFT_RADIOCHECK ? DFCS_MENUBULLET : DFCS_MENUCHECK;
-				dcMem.SelectObject(bmpMH);
+				const auto bmpMH = ::CreateBitmap(m_u16SizeIcon, m_u16SizeIcon, 1, 1, nullptr); //Monochrome bitmap.
+				const auto uState = (pII->fTypeOrig & MFT_RADIOCHECK) != 0 ? DFCS_MENUBULLET : DFCS_MENUCHECK;
+				const auto hOldBmp = dcMem.SelectObject(bmpMH);
 				dcMem.DrawFrameControl(0, 0, m_u16SizeIcon, m_u16SizeIcon, DFC_MENU, uState);
 				dc.SetTextColor(clrTxt);
 				dc.SetBkColor(clrBk);
 				dc.BitBlt(rc.left + m_ptIcon.x, rc.top + m_ptIcon.y, m_u16SizeIcon, m_u16SizeIcon, dcMem, 0, 0, SRCCOPY);
+				dcMem.SelectObject(hOldBmp);
 				::DeleteObject(bmpMH);
 				dcMem.DeleteDC();
 			}
 		}
-		else if (pII->hBmp != nullptr) { //Draw item bitmap, if exists.
+		else if (pII->hBmp != nullptr && pII->hBmp != HBMMENU_CALLBACK) { //Draw item bitmap, if exists.
 			dc.DrawImage(pII->hBmp, rc.left + m_ptIcon.x, rc.top + m_ptIcon.y, m_u16SizeIcon, m_u16SizeIcon);
 		}
 
 		return TRUE;
 	}
 
-	auto CMenuColor::OnMeasureItem(const MSG& msg)->LRESULT
-	{
-		const auto pMIS = reinterpret_cast<LPMEASUREITEMSTRUCT>(msg.lParam);
+	auto CMenuColor::OnMeasureItem(LPARAM lParam) -> LRESULT {
+		const auto pMIS = reinterpret_cast<LPMEASUREITEMSTRUCT>(lParam);
 		const auto pII = reinterpret_cast<ITEMINFO*>(pMIS->itemData);
-		const CMenu menu(pII->hMenu);
-		const auto uPos = pII->wItemPos;
-
-		const auto hDC = ::GetDC(m_hWndOwner);
-		std::uint16_t u16SizeBeforeTab { 0 };
-		std::uint16_t u16SizeTabAndAfterTab { 0 };
-
-		//Check if any menu item string contains tab character.
-		//The string size must be: max(SizeBeforeTab) + SizeTab + max(SizeAfterTab).
-		//Since all menu rects are the same width when drawn, it's safe to set the same (max) width to all of them.
-		for (auto i = 0; i < menu.GetItemsCount(); ++i) {
-			const auto si = GetStringInfo(hDC, menu.GetItemWstr(i, false));
-			u16SizeBeforeTab = (std::max)(u16SizeBeforeTab, si.u16SizeBeforeTabPx);
-			u16SizeTabAndAfterTab = (std::max)(u16SizeTabAndAfterTab, si.u16SizeAfterTabPx);
+		if (pII == nullptr) {
+			return FALSE;
 		}
-		u16SizeTabAndAfterTab += u16SizeTabAndAfterTab > 0 ? m_u16SizeTab : 0;
-		::ReleaseDC(m_hWndOwner, hDC);
 
-		pMIS->itemWidth = m_u16SizeBeforeStr + u16SizeBeforeTab + u16SizeTabAndAfterTab + m_u16SizeAfterStr;
-		pMIS->itemHeight = menu.IsItemSepar(uPos) ? m_u16SizeHeightSepar : m_u16SizeHeightItem;
+		if (const auto it = m_mapMenuWidths.find(pII->hMenu); it != m_mapMenuWidths.end()) {
+			pMIS->itemWidth = it->second;
+		}
+		else {
+			const CMenu menu(pII->hMenu);
+			const auto hDC = ::GetDC(m_hWndOwner);
+			const auto hOldFont = ::SelectObject(hDC, m_hFont);
+			std::uint16_t u16SizeBeforeTab { 0 };
+			std::uint16_t u16SizeTabAndAfterTab { 0 };
+
+			//The string size must be: max(SizeBeforeTab) + SizeTab + max(SizeAfterTab).
+			//Since all menu rects in the same popup have the same width, cache it once per HMENU.
+			const auto iCount = menu.GetItemsCount();
+			for (auto i = 0; i < iCount; ++i) {
+				const auto si = GetStringInfo(hDC, menu.GetItemWstr(i, false));
+				u16SizeBeforeTab = (std::max)(u16SizeBeforeTab, si.u16SizeBeforeTabPx);
+				u16SizeTabAndAfterTab = (std::max)(u16SizeTabAndAfterTab, si.u16SizeAfterTabPx);
+			}
+			u16SizeTabAndAfterTab += u16SizeTabAndAfterTab > 0 ? m_u16SizeTab : 0;
+
+			::SelectObject(hDC, hOldFont);
+			::ReleaseDC(m_hWndOwner, hDC);
+
+			const UINT uWidth = m_u16SizeBeforeStr + u16SizeBeforeTab + u16SizeTabAndAfterTab + m_u16SizeAfterStr;
+			m_mapMenuWidths[pII->hMenu] = uWidth;
+			pMIS->itemWidth = uWidth;
+		}
+
+		pMIS->itemHeight = (pII->fTypeOrig & MFT_SEPARATOR) != 0 ? m_u16SizeHeightSepar : m_u16SizeHeightItem;
 
 		return TRUE;
 	}
 
+	auto CMenuColor::SubclassProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam,
+		[[maybe_unused]] UINT_PTR uIDSubclass, DWORD_PTR dwRefData) -> LRESULT {
+		switch (uMsg) {
+		case WM_ENTERMENULOOP:
+		case WM_INITMENU:
+		case WM_INITMENUPOPUP:
+		case WM_MENUCHAR:
+		case WM_MENUCOMMAND:
+		case WM_MENUSELECT:
+		case WM_UNINITMENUPOPUP:
+			::SendMessageW(reinterpret_cast<CMenuColor*>(dwRefData)->m_hWndOwner, uMsg, wParam, lParam);
+			return 0;
+		case WM_DRAWITEM:
+			return reinterpret_cast<CMenuColor*>(dwRefData)->OnDrawItem(lParam);
+		case WM_MEASUREITEM:
+			return reinterpret_cast<CMenuColor*>(dwRefData)->OnMeasureItem(lParam);
+		default:
+			break;
+		}
+		return ::DefSubclassProc(hWnd, uMsg, wParam, lParam);
+	}
+
 
 	[[nodiscard]] auto GetDPIScaleForHWND(HWND hWnd) -> float {
+		assert(::IsWindow(hWnd));
 		return static_cast<float>(::GetDpiForWindow(hWnd)) / USER_DEFAULT_SCREEN_DPI; //High-DPI scale factor for window.
 	}
 
@@ -2469,8 +2568,12 @@ export namespace GDIUT { //Windows GDI related stuff.
 		}
 
 		::DeleteObject(ii.hbmMask); //Deleting icon's BW mask bitmap.
+
 		BITMAP bmIconClr;
-		::GetObjectW(ii.hbmColor, sizeof(BITMAP), &bmIconClr);
+		if (ii.hbmColor == nullptr || ::GetObjectW(ii.hbmColor, sizeof(BITMAP), &bmIconClr) == 0) {
+			return { };
+		}
+
 		const auto iBmpHeight = std::abs(bmIconClr.bmHeight);
 		const auto iBmpWidth = std::abs(bmIconClr.bmWidth);
 		BITMAPINFO bi { .bmiHeader { .biSize { sizeof(BITMAPINFOHEADER) }, .biWidth { iBmpWidth },
@@ -2633,7 +2736,7 @@ export namespace GDIUT { //Windows GDI related stuff.
 	* @returns std::optional of std:vector<std::wstring>, or std::nullopt if Cancel was pressed.
 	*********************************************************************************************/
 	[[nodiscard]] auto OpenFileDlg(const OPENFILEDLG& ofd) -> std::optional<std::vector<std::wstring>> {
-		IFileOpenDialog *pFOD;
+		IFileOpenDialog *pFOD { };
 		if (::CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_IFileOpenDialog,
 			reinterpret_cast<void**>(&pFOD)) != S_OK) {
 			return std::nullopt;
@@ -2643,7 +2746,10 @@ export namespace GDIUT { //Windows GDI related stuff.
 		DWORD dwFlagsCurr { };
 		upFOD->GetOptions(&dwFlagsCurr);
 		upFOD->SetOptions(dwFlagsCurr | ofd.dwFlags);
-		upFOD->SetFileTypes(static_cast<UINT>(ofd.spnFilter.size()), ofd.spnFilter.data());
+
+		if (!ofd.spnFilter.empty()) {
+			upFOD->SetFileTypes(static_cast<UINT>(ofd.spnFilter.size()), ofd.spnFilter.data());
+		}
 
 		if (ofd.pfnOnBeforeDlg != nullptr) {
 			ofd.pfnOnBeforeDlg(upFOD.get(), ofd.uzDataBeforeDlg);
@@ -2657,7 +2763,7 @@ export namespace GDIUT { //Windows GDI related stuff.
 			ofd.pfnOnAfterDlg(upFOD.get(), ofd.uzDataAfterDlg);
 		}
 
-		IShellItemArray* pShIA;
+		IShellItemArray* pShIA { };
 		if (upFOD->GetResults(&pShIA) != S_OK) {
 			return std::nullopt;
 		}
@@ -2672,7 +2778,7 @@ export namespace GDIUT { //Windows GDI related stuff.
 		std::vector<std::wstring> vecRet;
 		vecRet.reserve(dwCount);
 		for (auto iFileIdx { 0U }; iFileIdx < dwCount; ++iFileIdx) {
-			IShellItem* pShI;
+			IShellItem* pShI { };
 			if (upShIA->GetItemAt(iFileIdx, &pShI) != S_OK) {
 				continue;
 			}
