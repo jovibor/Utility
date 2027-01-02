@@ -31,7 +31,7 @@ export using ::IFileOpenDialog;        //Used in the OpenFileDlg func.
 export using ::_FILEOPENDIALOGOPTIONS; //Used in the OpenFileDlg func.
 
 #pragma comment(lib, "d2d1")
-#pragma comment (lib, "d3d11") 
+#pragma comment (lib, "d3d11")
 #pragma comment(lib, "dwrite")
 #pragma comment(lib, "MSImg32")  //AlphaBlend.
 #pragma comment(lib, "Shlwapi")  //SHCreateMemStream.
@@ -143,7 +143,7 @@ export namespace DXUT {
 	struct DWFONTFAMILY {
 		std::wstring            wstrFamilyName; //DWRITE_FONT_PROPERTY_ID_WEIGHT_STRETCH_STYLE_FAMILY_NAME
 		std::wstring            wstrLocale;
-		std::vector<DWFONTFACE> vecFontFaceInfo;
+		std::vector<DWFONTFACE> vecFontFace;
 		bool                    fIsMonospaced { };
 	};
 
@@ -158,6 +158,14 @@ export namespace DXUT {
 		ID3D11Device* pD3D11Device { };
 		HRESULT hr = ::D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, uDeviceFlags, arrFL, std::size(arrFL),
 			D3D11_SDK_VERSION, &pD3D11Device, nullptr, nullptr);
+
+		//Fallback: If the debug layer is missing from the installed components, try creating without it.
+		if (hr == DXGI_ERROR_SDK_COMPONENT_MISSING && (uDeviceFlags & D3D11_CREATE_DEVICE_DEBUG)) {
+			uDeviceFlags &= ~D3D11_CREATE_DEVICE_DEBUG;
+			hr = ::D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, uDeviceFlags, arrFL, std::size(arrFL),
+				D3D11_SDK_VERSION, &pD3D11Device, nullptr, nullptr);
+		}
+
 		if (FAILED(hr)) {
 			hr = ::D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, uDeviceFlags, arrFL, std::size(arrFL),
 				D3D11_SDK_VERSION, &pD3D11Device, nullptr, nullptr);
@@ -354,8 +362,8 @@ export namespace DXUT {
 			}
 
 			const auto uCountFontFaces = pFamilyNameSet->GetFontCount();
-			std::vector<DWFONTFACE> vecFontFaceInfo;
-			vecFontFaceInfo.reserve(uCountFontFaces);
+			std::vector<DWFONTFACE> vecFontFace;
+			vecFontFace.reserve(uCountFontFaces);
 
 			bool fIsMonospaced { false };
 			if (uCountFontFaces > 0) {
@@ -396,7 +404,7 @@ export namespace DXUT {
 				pFamilyNameSet->GetPropertyValues(iFontFace, DWRITE_FONT_PROPERTY_ID_STRETCH, &f, pStrStretch);
 				pFamilyNameSet->GetPropertyValues(iFontFace, DWRITE_FONT_PROPERTY_ID_STYLE, &f, pStrStyle);
 				pFamilyNameSet->GetPropertyValues(iFontFace, DWRITE_FONT_PROPERTY_ID_TYPOGRAPHIC_FACE_NAME, &f, pStrTypographicFaceName);
-				vecFontFaceInfo.emplace_back(DWFONTFACE {
+				vecFontFace.emplace_back(DWFONTFACE {
 					.wstrTypographicFamilyName { lmbGetWstrLocale(pStrTypographicFamilyName) },
 					.wstrWeightStretchStyleFaceName { lmbGetWstrLocale(pStrWeightStretchStyleFaceName) },
 					.wstrFullName { lmbGetWstrLocale(pStrFullName) },
@@ -414,40 +422,21 @@ export namespace DXUT {
 			vecFontInfo.emplace_back(DWFONTFAMILY {
 				.wstrFamilyName { std::move(wstrFamilyName) },
 				.wstrLocale { pwszLocale != nullptr ? pwszLocale : L"" },
-				.vecFontFaceInfo { std::move(vecFontFaceInfo) },
+				.vecFontFace { std::move(vecFontFace) },
 				.fIsMonospaced { fIsMonospaced } });
 		}
 
 		return vecFontInfo;
 	}
 
-	[[nodiscard]] auto D3D11GetDeviceStatic() {
-		static const comptr pD3D11Device = D3D11CreateDevice();
-		return pD3D11Device;
-	}
-
-	[[nodiscard]] auto D3D11GetDXGIDeviceStatic() {
-		static const comptr pDXGIDevice = D3D11GetDXGIDevice(D3D11GetDeviceStatic());
-		return pDXGIDevice;
-	}
-
-	[[nodiscard]] auto D2DGetFactoryStatic() {
-		static const comptr pD2DFactory = D2DCreateFactory();
-		return pD2DFactory;
-	}
-
-	[[nodiscard]] auto DWGetFactoryStatic() {
-		static const comptr pDWriteFactory = DWCreateFactory();
-		return pDWriteFactory;
-	}
 
 	class CTextEffect final : public IUnknown {
 	public:
 		CTextEffect() = default;
 		CTextEffect(ID2D1Brush* pBrushBk, ID2D1Brush* pBrushText) : m_pBrushBk(pBrushBk), m_pBrushText(pBrushText) { }
-		auto AddRef() -> ULONG override { return 1UL; }
-		auto Release() -> ULONG override { return 1UL; }
-		auto QueryInterface(const IID& riid, void** ppvObject) -> HRESULT override {
+		auto __stdcall AddRef() -> ULONG override { return 1UL; }
+		auto __stdcall Release() -> ULONG override { return 1UL; }
+		auto __stdcall QueryInterface(const IID& riid, void** ppvObject) -> HRESULT override {
 			if (ppvObject == nullptr) {
 				return E_POINTER;
 			}
@@ -474,9 +463,9 @@ export namespace DXUT {
 			ID2D1DeviceContext* pDeviceContext { };
 			ID2D1Brush*         pBrushTextDef { }; //Default text brush.
 		};
-		auto AddRef() -> ULONG override { return 1UL; }
-		auto Release() -> ULONG override { return 1UL; }
-		auto QueryInterface(const IID& riid, void** ppvObject) -> HRESULT override {
+		auto __stdcall AddRef() -> ULONG override { return 1UL; }
+		auto __stdcall Release() -> ULONG override { return 1UL; }
+		auto __stdcall QueryInterface(const IID& riid, void** ppvObject) -> HRESULT override {
 			if (riid == __uuidof(IUnknown)) {
 				*ppvObject = reinterpret_cast<IUnknown*>(this);
 				return S_OK;
@@ -494,7 +483,7 @@ export namespace DXUT {
 
 			return E_NOINTERFACE;
 		}
-		auto DrawGlyphRun([[maybe_unused]] void* pContext, FLOAT flBaseLineX, FLOAT flBaseLineY, DWRITE_MEASURING_MODE eMMode,
+		auto __stdcall DrawGlyphRun([[maybe_unused]] void* pContext, FLOAT flBaseLineX, FLOAT flBaseLineY, DWRITE_MEASURING_MODE eMMode,
 			const DWRITE_GLYPH_RUN* pGR, [[maybe_unused]] const DWRITE_GLYPH_RUN_DESCRIPTION* pGRD, IUnknown* pEffect) -> HRESULT override {
 			ID2D1Brush* pBrushText;
 			if (const auto pTextEffect = static_cast<CTextEffect*>(pEffect); pTextEffect != nullptr) {
@@ -527,37 +516,37 @@ export namespace DXUT {
 
 			return S_OK;
 		}
-		auto DrawInlineObject([[maybe_unused]] void* pContext, [[maybe_unused]] FLOAT flBaseLineX, [[maybe_unused]] FLOAT flBaseLineY,
+		auto __stdcall DrawInlineObject([[maybe_unused]] void* pContext, [[maybe_unused]] FLOAT flBaseLineX, [[maybe_unused]] FLOAT flBaseLineY,
 			[[maybe_unused]] IDWriteInlineObject* pInlineObject, [[maybe_unused]] BOOL fIsSideways, [[maybe_unused]] BOOL fIsRightToLeft,
 			[[maybe_unused]] IUnknown* pEffect) -> HRESULT override {
 			return E_NOTIMPL;
 		}
-		auto DrawStrikethrough([[maybe_unused]] void* pContext, FLOAT flBaseLineX, FLOAT flBaseLineY,
+		auto __stdcall DrawStrikethrough([[maybe_unused]] void* pContext, FLOAT flBaseLineX, FLOAT flBaseLineY,
 			const DWRITE_STRIKETHROUGH* pStrikeThrough, [[maybe_unused]] IUnknown* pEffect) -> HRESULT override {
 			const auto flTop = flBaseLineY + pStrikeThrough->offset;
 			m_context.pDeviceContext->DrawLine(D2D1::Point2F(flBaseLineX, flTop),
 				D2D1::Point2F(flBaseLineX + pStrikeThrough->width, flTop), m_context.pBrushTextDef, pStrikeThrough->thickness);
 			return S_OK;
 		}
-		auto DrawUnderline([[maybe_unused]] void* pContext, FLOAT flBaseLineX, FLOAT flBaseLineY,
+		auto __stdcall DrawUnderline([[maybe_unused]] void* pContext, FLOAT flBaseLineX, FLOAT flBaseLineY,
 			const DWRITE_UNDERLINE* pUnderline, [[maybe_unused]] IUnknown* pEffect) -> HRESULT override {
 			const auto flTop = flBaseLineY + pUnderline->offset;
 			m_context.pDeviceContext->DrawLine(D2D1::Point2F(flBaseLineX, flTop),
 				D2D1::Point2F(flBaseLineX + pUnderline->width, flTop), m_context.pBrushTextDef, pUnderline->thickness);
 			return S_OK;
 		}
-		auto GetCurrentTransform([[maybe_unused]] void* pContext, DWRITE_MATRIX* pMatrix) -> HRESULT override {
+		auto __stdcall GetCurrentTransform([[maybe_unused]] void* pContext, DWRITE_MATRIX* pMatrix) -> HRESULT override {
 			m_context.pDeviceContext->GetTransform(reinterpret_cast<D2D1_MATRIX_3X2_F*>(pMatrix));
 			return S_OK;
 		}
-		auto GetPixelsPerDip([[maybe_unused]] void* pContext, FLOAT* pPixelsPerDip) -> HRESULT override {
+		auto __stdcall GetPixelsPerDip([[maybe_unused]] void* pContext, FLOAT* pPixelsPerDip) -> HRESULT override {
 			float flDPIX;
 			float flDPIY;
 			m_context.pDeviceContext->GetDpi(&flDPIX, &flDPIY);
 			*pPixelsPerDip = flDPIX / USER_DEFAULT_SCREEN_DPI;
 			return S_OK;
 		}
-		auto IsPixelSnappingDisabled([[maybe_unused]] void* pContext, BOOL* pfIsDisabled) -> HRESULT override {
+		auto __stdcall IsPixelSnappingDisabled([[maybe_unused]] void* pContext, BOOL* pfIsDisabled) -> HRESULT override {
 			*pfIsDisabled = FALSE;
 			return S_OK;
 		}
@@ -780,7 +769,7 @@ export namespace GDIUT { //Windows GDI related stuff.
 
 	void CSplitter::SetEdges(int iMinEdge, int iMaxEdge) {
 		m_iMinEdge = iMinEdge;
-		m_iMaxEdge = iMaxEdge;
+		m_iMaxEdge = (std::max)(iMinEdge, iMaxEdge);
 	}
 
 	void CSplitter::Uninitialize() {
@@ -1070,6 +1059,11 @@ export namespace GDIUT { //Windows GDI related stuff.
 			break;
 		case WM_NCDESTROY:
 			::RemoveWindowSubclass(hWnd, SubclassProcChild, uIDSubclass);
+			break;
+		case WM_SETCURSOR:
+			if (reinterpret_cast<CSplitter*>(dwRefData)->WMSetCursor(wParam, lParam)) {
+				return TRUE;
+			}
 			break;
 		default:
 			break;
@@ -1793,13 +1787,13 @@ export namespace GDIUT { //Windows GDI related stuff.
 		}
 		bool EnableWindow(bool fEnable)const { assert(IsWindow()); return ::EnableWindow(m_hWnd, fEnable) != FALSE; }
 		void EndDialog(INT_PTR iResult)const { assert(IsWindow()); ::EndDialog(m_hWnd, iResult); }
-		[[nodiscard]] int GetCheckedRadioButton(int iIDFirst, int iIDLast)const {
+		[[nodiscard]] auto GetCheckedRadioButton(int iIDFirst, int iIDLast)const -> int {
 			assert(IsWindow()); for (int iID = iIDFirst; iID <= iIDLast; ++iID) {
 				if (::IsDlgButtonChecked(m_hWnd, iID) != 0) { return iID; }
 			} return 0;
 		}
 		[[nodiscard]] auto GetDC()const -> HDC { assert(IsWindow()); return ::GetDC(m_hWnd); }
-		[[nodiscard]] int GetDlgCtrlID()const { assert(IsWindow()); return ::GetDlgCtrlID(m_hWnd); }
+		[[nodiscard]] auto GetDlgCtrlID()const -> int { assert(IsWindow()); return ::GetDlgCtrlID(m_hWnd); }
 		[[nodiscard]] auto GetDlgItem(int iIDCtrl)const -> CWnd { assert(IsWindow()); return ::GetDlgItem(m_hWnd, iIDCtrl); }
 		[[nodiscard]] auto GetHFont()const -> HFONT {
 			assert(IsWindow()); return reinterpret_cast<HFONT>(SendMsg(WM_GETFONT, 0, 0));
@@ -1814,26 +1808,26 @@ export namespace GDIUT { //Windows GDI related stuff.
 		[[nodiscard]] auto GetParent()const -> CWnd { assert(IsWindow()); return ::GetParent(m_hWnd); }
 		[[nodiscard]] auto GetScrollInfo(bool fVert, UINT uMask = SIF_ALL)const -> SCROLLINFO {
 			assert(IsWindow()); SCROLLINFO si { .cbSize { sizeof(SCROLLINFO) }, .fMask { uMask } };
-			::GetScrollInfo(m_hWnd, fVert, &si); return si;
+			::GetScrollInfo(m_hWnd, fVert ? SB_VERT : SB_HORZ, &si); return si;
 		}
 		[[nodiscard]] auto GetScrollPos(bool fVert)const -> int { return GetScrollInfo(fVert, SIF_POS).nPos; }
 		[[nodiscard]] auto GetWindowDC()const -> HDC { assert(IsWindow()); return ::GetWindowDC(m_hWnd); }
-		[[nodiscard]] auto GetWindowLongPTR(int iIndex)const {
+		[[nodiscard]] auto GetWindowLONG(int iIndex)const -> LONG_PTR {
 			assert(IsWindow()); return ::GetWindowLongPtrW(m_hWnd, iIndex);
 		}
 		[[nodiscard]] auto GetWindowRect()const -> CRect {
 			assert(IsWindow()); CRect rc; ::GetWindowRect(m_hWnd, rc); return rc;
 		}
-		[[nodiscard]] auto GetWindowStyles()const { return static_cast<DWORD>(GetWindowLongPTR(GWL_STYLE)); }
-		[[nodiscard]] auto GetWindowStylesEx()const { return static_cast<DWORD>(GetWindowLongPTR(GWL_EXSTYLE)); }
-		[[nodiscard]] auto GetWndText() const -> std::wstring {
-			assert(IsWindow()); const auto iLen = GetWndTextSize(); if (iLen <= 0) return { };
+		[[nodiscard]] auto GetWindowStyle()const -> DWORD { return static_cast<DWORD>(GetWindowLONG(GWL_STYLE)); }
+		[[nodiscard]] auto GetWindowStyleEx()const -> DWORD { return static_cast<DWORD>(GetWindowLONG(GWL_EXSTYLE)); }
+		[[nodiscard]] auto GetWindowTextW() const -> std::wstring {
+			assert(IsWindow()); const auto iLen = GetWindowTextSize(); if (iLen <= 0) return { };
 			std::wstring text(static_cast<size_t>(iLen) + 1, L'\0');
 			const auto iCopied = ::GetWindowTextW(m_hWnd, text.data(), iLen + 1);
 			text.resize(iCopied > 0 ? static_cast<size_t>(iCopied) : 0);
 			return text;
 		}
-		[[nodiscard]] auto GetWndTextSize()const -> int { assert(IsWindow()); return ::GetWindowTextLengthW(m_hWnd); }
+		[[nodiscard]] auto GetWindowTextSize()const -> int { assert(IsWindow()); return ::GetWindowTextLengthW(m_hWnd); }
 		void Invalidate(bool fErase)const { assert(IsWindow()); ::InvalidateRect(m_hWnd, nullptr, fErase); }
 		[[nodiscard]] bool IsDlgMessage(MSG* pMsg)const {
 			assert(IsWindow() && pMsg != nullptr); return ::IsDialogMessageW(m_hWnd, pMsg);
@@ -1842,17 +1836,20 @@ export namespace GDIUT { //Windows GDI related stuff.
 		[[nodiscard]] bool IsWindow()const { return ::IsWindow(m_hWnd); }
 		[[nodiscard]] bool IsWindowEnabled()const { assert(IsWindow()); return ::IsWindowEnabled(m_hWnd); }
 		[[nodiscard]] bool IsWindowVisible()const { assert(IsWindow()); return ::IsWindowVisible(m_hWnd); }
-		[[nodiscard]] bool IsWndTextEmpty()const { return GetWndTextSize() == 0; }
+		[[nodiscard]] bool IsWindowTextEmpty()const { return GetWindowTextSize() == 0; }
 		void KillTimer(UINT_PTR uID)const {
 			assert(IsWindow()); ::KillTimer(m_hWnd, uID);
 		}
-		int MapWindowPoints(HWND hWndTo, LPRECT pRC)const {
-			assert(IsWindow() && pRC != nullptr); return ::MapWindowPoints(m_hWnd, hWndTo, reinterpret_cast<LPPOINT>(pRC), 2);
+		auto MapWindowPoints(HWND hWndTo, LPPOINT pPt, UINT uSizePt = 1)const -> int {
+			assert(IsWindow() && pPt != nullptr); return ::MapWindowPoints(m_hWnd, hWndTo, pPt, uSizePt);
+		}
+		auto MapWindowPoints(HWND hWndTo, LPRECT pRc)const -> int {
+			return MapWindowPoints(hWndTo, reinterpret_cast<LPPOINT>(pRc), 2);
 		}
 		bool RedrawWindow(LPCRECT pRC = nullptr, HRGN hrgn = nullptr, UINT uFlags = RDW_INVALIDATE | RDW_UPDATENOW | RDW_ERASE)const {
 			assert(IsWindow()); return ::RedrawWindow(m_hWnd, pRC, hrgn, uFlags) != FALSE;
 		}
-		int ReleaseDC(HDC hDC)const { assert(IsWindow()); return ::ReleaseDC(m_hWnd, hDC); }
+		auto ReleaseDC(HDC hDC)const -> int { assert(IsWindow()); return ::ReleaseDC(m_hWnd, hDC); }
 		void ScreenToClient(LPPOINT pPT)const { assert(IsWindow() && pPT != nullptr); ::ScreenToClient(m_hWnd, pPT); }
 		void ScreenToClient(POINT& pt)const { ScreenToClient(&pt); }
 		void ScreenToClient(LPRECT pRC)const {
@@ -1869,7 +1866,7 @@ export namespace GDIUT { //Windows GDI related stuff.
 		void SetFocus()const { assert(IsWindow()); ::SetFocus(m_hWnd); }
 		void SetForegroundWindow()const { assert(IsWindow()); ::SetForegroundWindow(m_hWnd); }
 		void SetScrollInfo(bool fVert, const SCROLLINFO& si)const {
-			assert(IsWindow()); ::SetScrollInfo(m_hWnd, fVert, &si, TRUE);
+			assert(IsWindow()); ::SetScrollInfo(m_hWnd, fVert ? SB_VERT : SB_HORZ, &si, TRUE);
 		}
 		void SetScrollPos(bool fVert, int iPos)const {
 			const SCROLLINFO si { .cbSize { sizeof(SCROLLINFO) }, .fMask { SIF_POS }, .nPos { iPos } };
@@ -1885,6 +1882,16 @@ export namespace GDIUT { //Windows GDI related stuff.
 		void SetWndText(const std::wstring& wstr)const { SetWndText(wstr.data()); }
 		void SetRedraw(bool fRedraw)const { assert(IsWindow()); SendMsg(WM_SETREDRAW, fRedraw, 0); }
 		bool ShowWindow(int iCmdShow)const { assert(IsWindow()); return ::ShowWindow(m_hWnd, iCmdShow) != FALSE; }
+		auto SetWindowLONG(int iIndex, LONG_PTR lNewLONG) -> LONG_PTR {
+			assert(IsWindow());
+			return ::SetWindowLongPtrW(m_hWnd, iIndex, lNewLONG);
+		}
+		auto SetWindowStyle(DWORD dwNewStyle) -> LONG_PTR {
+			return SetWindowLONG(GWL_STYLE, dwNewStyle);
+		}
+		auto SetWindowStyleEx(DWORD dwNewStyleEx) -> LONG_PTR {
+			return SetWindowLONG(GWL_EXSTYLE, dwNewStyleEx);
+		}
 		[[nodiscard]] static auto GetFocus() -> CWnd { return ::GetFocus(); }
 	protected:
 		HWND m_hWnd { }; //Windows window handle.
